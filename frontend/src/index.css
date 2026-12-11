@@ -1,0 +1,42 @@
+body { background: #f4f6f8; color: #1f2937; margin: 0; padding: 16px; }
+
+main {
+  background: white;
+  padding: 32px;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+}
+
+h1 { margin-top: 0; }
+
+button {
+  background: white;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  padding: 7px 12px;
+  margin: 0 6px 6px 0;
+  cursor: pointer;
+}
+button:hover { background: #eef2ff; }
+
+main > button, main > div > button {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: white;
+}
+main > button:hover, main > div > button:hover { background: #1d4ed8; }
+
+ul { list-style: none; padding: 0; display: flex; flex-wrap: wrap; }
+
+main input:not([type="file"]) {
+  box-sizing: border-box;
+  font-size: 20px;
+  padding: 10px;
+  margin-bottom: 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+}
+
+.tiptap { min-height: 250px; outline: none; }
+.tiptap ul { display: block; list-style: disc; padding-left: 28px; }
+.tiptap ol { padding-left: 28px; }
