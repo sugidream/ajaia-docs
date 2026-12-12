@@ -40,3 +40,7 @@ main input:not([type="file"]) {
 .tiptap { min-height: 250px; outline: none; }
 .tiptap ul { display: block; list-style: disc; padding-left: 28px; }
 .tiptap ol { padding-left: 28px; }
+
+/* lists inside the editor */
+.tiptap ul { display: block; list-style: disc; padding-left: 28px; }
+.tiptap ol { display: block; list-style: decimal; padding-left: 28px; }
