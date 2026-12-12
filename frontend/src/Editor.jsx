@@ -16,6 +16,8 @@ export default function Editor({ content, editable, onChange }) {
     <div>
       {editable && (
         <>
+          <button onClick={() => run().undo().run()}>Undo</button>
+          <button onClick={() => run().redo().run()}>Redo</button>
           <button onClick={() => run().toggleBold().run()}>Bold</button>
           <button onClick={() => run().toggleItalic().run()}>Italic</button>
           <button onClick={() => run().toggleUnderline().run()}>Underline</button>

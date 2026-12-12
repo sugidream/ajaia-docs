@@ -15,6 +15,7 @@ export default function App() {
   const [target, setTarget] = useState('')
   const [role, setRole] = useState('edit')
   const [note, setNote] = useState('')
+  const [comment, setComment] = useState('')
 
   async function request(url, method = 'GET', body) {
     const isFile = body instanceof FormData
@@ -41,6 +42,15 @@ export default function App() {
     }
   }
 
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  const canLeave = () => !dirty || window.confirm('You have unsaved changes. Discard them?')
+
   function show(d) {
     setDoc(d)
     setOpened((n) => n + 1)
@@ -48,17 +58,19 @@ export default function App() {
     setMessage('')
     setTarget('')
     setNote('')
+    setComment('')
   }
 
   function changeUser(name) {
+    if (!canLeave()) return
     sessionStorage.setItem('user', name)
     setUser(name)
     setDocs([])
     show(null)
   }
 
-  const open = (id) => attempt(async () => show(await request(`/api/documents/${id}`)))
-  const create = () => attempt(async () => show(await request('/api/documents', 'POST', {})))
+  const open = (id) => canLeave() && attempt(async () => show(await request(`/api/documents/${id}`)))
+  const create = () => canLeave() && attempt(async () => show(await request('/api/documents', 'POST', {})))
 
   const save = () => attempt(async () => {
     const saved = await request(`/api/documents/${doc.id}`, 'PUT', doc)
@@ -68,8 +80,17 @@ export default function App() {
   })
 
   const share = () => attempt(async () => {
-    await request(`/api/documents/${doc.id}/share`, 'POST', { username: target, role })
+    const { shares } = await request(`/api/documents/${doc.id}/share`, 'POST', { username: target, role })
+    setDoc((current) => ({ ...current, shares }))
     setMessage(`Shared with ${target}`)
+  })
+
+  const unshare = (name) => attempt(async () => {
+    const d = await request(`/api/documents/${doc.id}/share/${name}`, 'DELETE')
+    // keep any unsaved title or content; only take the sharing and review fields
+    const { shares, reviewer, review_note, review_status } = d
+    setDoc((current) => ({ ...current, shares, reviewer, review_note, review_status }))
+    setMessage(`Removed ${name}`)
   })
 
   const askReview = () => attempt(async () => {
@@ -82,10 +103,16 @@ export default function App() {
     setMessage('Review sent')
   })
 
+  const addComment = () => attempt(async () => {
+    const { comments } = await request(`/api/documents/${doc.id}/comments`, 'POST', { text: comment })
+    setDoc((current) => ({ ...current, comments }))
+    setComment('')
+  })
+
   function importFile(e) {
     const file = e.target.files[0]
     e.target.value = ''
-    if (!file) return
+    if (!file || !canLeave()) return
     const form = new FormData()
     form.append('file', file)
     attempt(async () => {
@@ -159,6 +186,12 @@ export default function App() {
           <p>{words} words, about {Math.ceil(words / 200)} min read</p>
           {doc.role !== 'view' && <button onClick={save}>Save</button>}
           <p>{message}</p>
+          <h3>Comments</h3>
+          {doc.comments?.map((c) => <p key={c.id}><b>{c.author}:</b> {c.text}</p>)}
+          <p>
+            <input placeholder="Add a comment" maxLength={500} value={comment} onChange={(e) => setComment(e.target.value)} />{' '}
+            <button onClick={addComment} disabled={!comment.trim()}>Comment</button>
+          </p>
           {doc.role === 'owner' && (
             <div>
               Share with:{' '}
@@ -171,6 +204,12 @@ export default function App() {
                 <option value="view">Can view</option>
               </select>{' '}
               <button onClick={share} disabled={!target}>Share</button>
+              {doc.shares?.map((s) => (
+                <p key={s.username}>
+                  {s.username} ({s.role === 'view' ? 'can view' : 'can edit'}){' '}
+                  <button onClick={() => unshare(s.username)}>Remove</button>
+                </p>
+              ))}
               <p>
                 <input placeholder="Note for reviewer" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} />{' '}
                 <button onClick={askReview} disabled={!target || dirty}>Request review</button>

@@ -32,6 +32,7 @@ def add_column(table, name, definition):
 
 run("CREATE TABLE IF NOT EXISTS documents (id INTEGER PRIMARY KEY, title TEXT, content TEXT)")
 run("CREATE TABLE IF NOT EXISTS shares (doc_id INTEGER, username TEXT, PRIMARY KEY (doc_id, username))")
+run("CREATE TABLE IF NOT EXISTS comments (id INTEGER PRIMARY KEY, doc_id INTEGER, author TEXT, text TEXT)")
 add_column("documents", "owner", "TEXT DEFAULT 'alice'")
 add_column("documents", "version", "INTEGER DEFAULT 1")
 add_column("documents", "reviewer", "TEXT DEFAULT ''")
@@ -64,10 +65,22 @@ class Review(BaseModel):
     version: int
 
 
+class Comment(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+
 def current_user(x_user: str = Header("")):
     if x_user not in USERS:
         raise HTTPException(401, "Unknown user")
     return x_user
+
+
+def list_shares(doc_id):
+    return run("SELECT username, role FROM shares WHERE doc_id = ? ORDER BY username", (doc_id,))[0]
+
+
+def list_comments(doc_id):
+    return run("SELECT id, author, text FROM comments WHERE doc_id = ? ORDER BY id", (doc_id,))[0]
 
 
 def find(doc_id, user):
@@ -77,9 +90,11 @@ def find(doc_id, user):
     doc = rows[0]
     if doc["owner"] == user:
         doc["role"] = "owner"
+        doc["shares"] = list_shares(doc_id)
     else:
         sql = "SELECT role FROM shares WHERE doc_id = ? AND username = ?"
         doc["role"] = run(sql, (doc_id, user))[0][0]["role"]
+    doc["comments"] = list_comments(doc_id)
     return doc
 
 
@@ -153,7 +168,26 @@ def share_document(doc_id: int, share: Share, user: str = Depends(current_user))
         raise HTTPException(400, "Choose another user")
     sql = "INSERT OR REPLACE INTO shares (doc_id, username, role) VALUES (?, ?, ?)"
     run(sql, (doc_id, share.username, share.role))
-    return {"message": "Shared"}
+    return {"shares": list_shares(doc_id)}
+
+
+@app.delete("/api/documents/{doc_id}/share/{username}")
+def remove_share(doc_id: int, username: str, user: str = Depends(current_user)):
+    find_as_owner(doc_id, user)
+    run("DELETE FROM shares WHERE doc_id = ? AND username = ?", (doc_id, username))
+    sql = "UPDATE documents SET reviewer = '', review_note = '', review_status = '' WHERE id = ? AND reviewer = ?"
+    run(sql, (doc_id, username))
+    return find(doc_id, user)
+
+
+@app.post("/api/documents/{doc_id}/comments")
+def add_comment(doc_id: int, body: Comment, user: str = Depends(current_user)):
+    find(doc_id, user)  # anyone with access can comment, including view-only users
+    text = body.text.strip()
+    if not text:
+        raise HTTPException(400, "Write a comment first")
+    run("INSERT INTO comments (doc_id, author, text) VALUES (?, ?, ?)", (doc_id, user, text))
+    return {"comments": list_comments(doc_id)}
 
 
 @app.post("/api/documents/{doc_id}/review-request")
